@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {initial,move,step} from '../backend/online/physics.mjs';
 import {followHand,createOpponent,opponentMove} from './quest-controls.mjs';
-import {updatePinch,acceptSelect,SLOP as HIT_SLOP,loadOptions,saveOptions,autoTableHeight,heightFromHand,stepHeight,clampHeight,updatePoke,MENU_W,MENU_H,menuButtons,hitButton,applyButton,TABLE_DEFAULT} from './quest-options.mjs';
+import {updatePinch,acceptSelect,SLOP as HIT_SLOP,loadOptions,saveOptions,autoTableHeight,heightFromHand,stepHeight,clampHeight,updatePoke,MENU_W,MENU_H,menuButtons,hitButton,applyButton,backAction,TABLE_DEFAULT} from './quest-options.mjs';
 import {ease,introFrame,introBeats,INTRO_END,victoryFrame,popFrame,ringFrame,barCells,shakeOffset,unlockLine,paddleLook} from './quest-juice.mjs';
 import {fieldToTable,inputToField,fieldToInput,pickupStyle,envVictim,boardLabel,powerLine,detectEvents,newEventState,usableArena,backdropSize} from './quest-engine.mjs';
 import {createLook} from './quest-look.mjs';
@@ -319,6 +319,11 @@ function press(id,source){
   else if(action==='exit'){renderer.xr.getSession()?.end().catch(()=>{});}
   save();menuDirty=true;haptic(source,.35,20);
 }
+// One step back from whatever the menu is showing (B / Esc): see backAction().
+function goBack(source){
+  const id=backAction({online:OL.on?{on:true,phase:OL.m.phase,page:OL.m.page}:null,started,over:usingEngine()?engine.host.game.state==='over':!!state.winner});
+  if(id)press(id,source);
+}
 const lastSelect=new Map();
 // One entry for every detector (our pinch check, the browser's select event, a trigger).
 function selectFrom(source,id){
@@ -379,7 +384,7 @@ renderer.domElement.addEventListener('pointermove',e=>{if(renderer.xr.isPresenti
   pointAt('mouse',ray.ray.origin.clone(),ray.ray.direction.clone());
   if(!menuOpen&&ray.ray.intersectPlane(plane,hit)){table.worldToLocal(hit);target={x:hit.x+.5,y:hit.z+.9};}});
 renderer.domElement.addEventListener('click',()=>{if(!renderer.xr.isPresenting&&desktop)selectFrom(null,'mouse');});
-addEventListener('keydown',e=>{if(renderer.xr.isPresenting||!desktop)return;if(e.key==='m'||e.key==='M'||e.key==='Escape'){if(menuOpen&&started&&!(usingEngine()?engine.host.game.state==='over':state.winner))menuOpen=false;else openMenu();menuDirty=true;}});
+addEventListener('keydown',e=>{if(renderer.xr.isPresenting||!desktop)return;if(e.key==='m'||e.key==='M'||e.key==='Escape'){if(menuOpen)goBack(null);else openMenu();menuDirty=true;}});
 
 const local=new THREE.Vector3(),listenerPos=new THREE.Vector3(),forward=new THREE.Vector3(),up=new THREE.Vector3(),tmp=new THREE.Vector3(),tmp2=new THREE.Vector3(),dir=new THREE.Vector3(),fp={x:0,z:0},fu={u:.5,v:0};
 function setTarget(world){local.copy(world);table.worldToLocal(local);target={x:local.x+.5,y:local.z+.9};}
@@ -557,7 +562,7 @@ renderer.setAnimationLoop((now,frame)=>{
       if(!s.hand&&s.targetRaySpace){const tp=frame.getPose(s.targetRaySpace,ref);pokeAt(s.handedness+'-controller',tp?tmp2.set(tp.transform.position.x,tp.transform.position.y,tp.transform.position.z):null,s);}
       // Controller A/B/X/Y opens or closes the menu.
       const pad=s.gamepad;if(pad){const pressed=!!(pad.buttons[4]?.pressed||pad.buttons[5]?.pressed),was=buttonsDown.get(s)||false;buttonsDown.set(s,pressed);
-        if(pressed&&!was){if(intro)skipIntro();else if(menuOpen&&started&&!(usingEngine()?engine.host.game.state==='over':state.winner)){menuOpen=false;menuDirty=true;}else openMenu();}}
+        if(pressed&&!was){if(intro)skipIntro();else if(menuOpen)goBack(s);else openMenu();}}
     }
     // Pointer rays for the menu: controllers aim, tracked hands aim with a pinch ray.
     for(let i=0;i<lasers.length;i++){const L=lasers[i],s=sources.get(i);
@@ -627,7 +632,7 @@ renderer.setAnimationLoop((now,frame)=>{
   else if(eng){label=boardLabel(g)||'FIRST TO 7';if(g.state==='paused'&&!menuOpen)label='FIRST TO 7';}
   else label=over?(state.winner===1?'YOU WIN':'CPU WINS'):'FIRST TO 7';
   if(over&&!notice)label=(eng?g.winner:state.winner)===1?'YOU WIN':'CPU WINS';
-  sub=away?'CLOSE IT (QUEST BUTTON) TO KEEP PLAYING':intro?'PINCH OR TRIGGER TO SKIP':menuOpen?'TOUCH A BUTTON · OR POINT AND PINCH':(eng&&powerLine(g))||(desktop&&!renderer.xr.isPresenting?'MOUSE TO PLAY · M FOR MENU':'FREE-HAND PINCH OR MENU TAB FOR OPTIONS');
+  sub=away?'CLOSE IT (QUEST BUTTON) TO KEEP PLAYING':intro?'PINCH OR TRIGGER TO SKIP':menuOpen?'TOUCH A BUTTON · OR POINT AND PINCH · B = BACK':(eng&&powerLine(g))||(desktop&&!renderer.xr.isPresenting?'MOUSE TO PLAY · M FOR MENU':'FREE-HAND PINCH OR MENU TAB FOR OPTIONS');
   const text=(intro?'INTRO':started?score.join(' : '):'MENU')+' / '+label+' / '+sub;
   if(text!==lastLabel&&!OL.on){lastLabel=text;const c=board.ctx;c.fillStyle='#100821';c.fillRect(0,0,1024,256);c.textAlign='center';c.textBaseline='alphabetic';const pulse=intro?1+.05*Math.sin(introT*5):1;c.save();c.translate(512,95);c.scale(pulse,pulse);c.fillStyle=intro?'#ff3195':'#36eeee';c.font='bold 70px sans-serif';
     if(window.CreaseLogo){const LG=window.CreaseLogo,lh=58,lw=LG.width(lh);if(!started)LG.draw(c,-lw/2,-lh,lh);else{const sc=score.join(' : '),sw=c.measureText(sc).width,gap=40,tot=lw+gap+sw;LG.draw(c,-tot/2,-lh,lh);c.textAlign='left';c.fillText(sc,-tot/2+lw+gap,0);c.textAlign='center';}}
