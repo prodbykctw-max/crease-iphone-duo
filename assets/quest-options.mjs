@@ -112,3 +112,20 @@ export function applyButton(options,id){
   if(id==='auto'){options.height='auto';return 'height';}
   return id; // primary, restart, lower, raise, match, exit: handled by the scene
 }
+
+// One step back, for the controller A/B/X/Y button and the Esc key. Returns the
+// id of the button that does it, so the scene presses exactly what a fingertip
+// would: every screen has a way out, and the button never does nothing on a
+// screen that has somewhere to go. v: {online:{on,phase,page}|null, started, over}.
+export function backAction(v){
+  const o=v.online;
+  if(o&&o.on){
+    if(o.phase==='idle')return 'ol:back';                       // keypad -> online home -> options
+    if(o.phase==='searching'||o.phase==='connecting'||o.phase==='waiting')return 'ol:cancel';
+    if(o.phase==='found'||o.phase==='playing')return 'ol:resume'; // hide the panel, keep the match
+    return 'ol:menu';                                           // over / left / lost -> options
+  }
+  if(v.started&&!v.over)return 'primary';                        // RESUME
+  return null;                                                  // the options menu before a first match is the home screen
+}
+
