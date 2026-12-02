@@ -335,9 +335,10 @@ function handleSelect(id,source){
   if(h?.kind==='menu'){if(h.button)press(h.button.id,source);return;}
   if(!menuOpen&&started&&usingEngine()&&engine.host.game.state==='over'){openMenu();return;} // skip the victory scene
   if(menuOpen)return; // pinched beside the panel: ignore
-  // Mid-match, a pinch or trigger on your FREE hand opens the menu; the paddle
-  // hand's pinch is ignored so gripping the paddle can't pause the game.
-  if(!isPaddleHand(source)||!playing)openMenu();
+  // Mid-match, a loose pinch is just a hand being a hand (a relaxed free hand
+  // pinches all the time), so it never opens the menu: touch or point-and-pinch
+  // the MENU tab beside the table (handled above), or press a controller button.
+  if(!playing)openMenu();
 }
 
 // ---- Input -----------------------------------------------------------------
@@ -627,7 +628,7 @@ renderer.setAnimationLoop((now,frame)=>{
   else if(eng){label=boardLabel(g)||'FIRST TO 7';if(g.state==='paused'&&!menuOpen)label='FIRST TO 7';}
   else label=over?(state.winner===1?'YOU WIN':'CPU WINS'):'FIRST TO 7';
   if(over&&!notice)label=(eng?g.winner:state.winner)===1?'YOU WIN':'CPU WINS';
-  sub=away?'CLOSE IT (QUEST BUTTON) TO KEEP PLAYING':intro?'PINCH OR TRIGGER TO SKIP':menuOpen?'TOUCH A BUTTON · OR POINT AND PINCH':(eng&&powerLine(g))||(desktop&&!renderer.xr.isPresenting?'MOUSE TO PLAY · M FOR MENU':'FREE-HAND PINCH OR MENU TAB FOR OPTIONS');
+  sub=away?'CLOSE IT (QUEST BUTTON) TO KEEP PLAYING':intro?'PINCH OR TRIGGER TO SKIP':menuOpen?'TOUCH A BUTTON · OR POINT AND PINCH':(eng&&powerLine(g))||(desktop&&!renderer.xr.isPresenting?'MOUSE TO PLAY · M FOR MENU':'TOUCH THE MENU TAB FOR OPTIONS');
   const text=(intro?'INTRO':started?score.join(' : '):'MENU')+' / '+label+' / '+sub;
   if(text!==lastLabel&&!OL.on){lastLabel=text;const c=board.ctx;c.fillStyle='#100821';c.fillRect(0,0,1024,256);c.textAlign='center';c.textBaseline='alphabetic';const pulse=intro?1+.05*Math.sin(introT*5):1;c.save();c.translate(512,95);c.scale(pulse,pulse);c.fillStyle=intro?'#ff3195':'#36eeee';c.font='bold 70px sans-serif';
     if(window.CreaseLogo){const LG=window.CreaseLogo,lh=58,lw=LG.width(lh);if(!started)LG.draw(c,-lw/2,-lh,lh);else{const sc=score.join(' : '),sw=c.measureText(sc).width,gap=40,tot=lw+gap+sw;LG.draw(c,-tot/2,-lh,lh);c.textAlign='left';c.fillText(sc,-tot/2+lw+gap,0);c.textAlign='center';}}
