@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CODE_ALPHABET,CODE_LEN,isCode,typeKey,formatCode,mine,feelEvents,createOnline,onlineEvent,onlineTick,onlineIntent,onlinePage,onlineBoard,keypadKeys,ONLINE_BUTTON,REMATCH_TRIES,LOST_TEXT,PANEL_W,PANEL_H} from '../assets/quest-online.mjs';
+import {CODE_ALPHABET,CODE_LEN,isCode,typeKey,formatCode,mine,feelEvents,createOnline,onlineEvent,onlineTick,onlineIntent,onlinePage,onlineBoard,keypadKeys,REMATCH_TRIES,LOST_TEXT,PANEL_W,PANEL_H} from '../assets/quest-online.mjs';
 import {menuButtons,hitButton} from '../assets/quest-options.mjs';
 import {initial,target,steer,step} from '../backend/online/physics.mjs';
 
@@ -167,15 +167,14 @@ test('the keypad: 32 big keys, one per code character, and JOIN only lights with
   assert.deepEqual(onlinePage(m).slots.join(''),'ABCDEFGHJK');
   m.entry='AB';assert.equal(onlinePage(m).slots.length,10);
 });
-test('the ONLINE entry sits at the end of the PLAY row without moving or covering any existing button',()=>{
-  const arenas=Array.from({length:10},(_,i)=>({index:i,name:'ARENA '+i,unlocked:i<3}));
-  for(const view of [{},{started:true,inVR:true},{started:true,over:true,inVR:true},{started:true,inVR:true,daily:{no:3,done:false}},{daily:{no:3,done:true}},{started:true,over:true,inVR:true,daily:{no:4,done:false}}]){
+test('the ONLINE entry is on the options home and covers no other button',()=>{
+  const arenas=Array.from({length:10},(_,i)=>({index:i,id:'a'+i,name:'ARENA '+i,unlocked:i<3}));
+  for(const view of [{},{started:true,inVR:true},{started:true,over:true,inVR:true},{started:true,inVR:true,daily:{no:3,done:false}},{daily:{no:3,done:true}}]){
     const b=menuButtons({difficulty:'easy',hand:'right',sound:true,haptics:true,height:'auto',arenas,arena:0,...view});
-    for(const x of b){const o=ONLINE_BUTTON;assert.ok(o.x+o.w<=x.x||x.x+x.w<=o.x||o.y+o.h<=x.y||x.y+x.h<=o.y,'ONLINE overlaps '+x.id);}
-    const all=[...b,ONLINE_BUTTON];assert.equal(hitButton(all,ONLINE_BUTTON.x+10,ONLINE_BUTTON.y+10).id,'online');
-    for(const x of b)assert.equal(hitButton(all,x.x+x.w/2,x.y+x.h/2).id,x.id);
+    assert.equal(b.filter(x=>x.id==='online').length,1);
+    for(const x of b)assert.equal(hitButton(b,x.x+x.w/2,x.y+x.h/2).id,x.id);
   }
-  assert.ok(ONLINE_BUTTON.y===120&&ONLINE_BUTTON.x>=800&&ONLINE_BUTTON.x+ONLINE_BUTTON.w<=1010,'on the PLAY row, in the space menuButtons leaves free');
+  for(const page of ['arenas','settings'])assert.ok(!menuButtons({page,arenas}).some(x=>x.id==='online'),'ONLINE only on home');
 });
 test('scoreboard lines for every state, and the Quest-menu notice',()=>{
   for(const [m] of phases()){const b=onlineBoard(m);assert.ok(b.label&&b.sub,JSON.stringify(m.phase));}
