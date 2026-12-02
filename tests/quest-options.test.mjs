@@ -33,17 +33,29 @@ test('a fingertip press fires once per push through the panel',()=>{
   assert.equal(updatePoke(p,.03),false);assert.equal(updatePoke(p,-.01),true,'pull back and push again presses again');
   assert.equal(updatePoke(p,NaN),false);assert.equal(updatePoke(p,-.01),false,'entering from the side does not press');
 });
-test('menu buttons fit the panel, never overlap, and map back from a point',()=>{
-  for(const view of [{},{started:true,inVR:true},{started:true,over:true,inVR:true,calibrating:{t:2}}]){
-    const b=menuButtons({difficulty:'easy',hand:'right',sound:true,haptics:true,height:'auto',arenas:Array.from({length:10},(_,i)=>({index:i,name:'ARENA '+i,unlocked:i<3})),arena:0,...view});
-    for(const x of b){assert.ok(x.x>=40&&x.x+x.w<=1010&&x.y>=100&&x.y+x.h<=810,x.id);}
-    for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const p=b[i],q=b[j];assert.ok(p.x+p.w<=q.x||q.x+q.w<=p.x||p.y+p.h<=q.y||q.y+q.h<=p.y,p.id+' overlaps '+q.id);}
+test('menu buttons fit the panel, never overlap, and map back from a point, on every screen',()=>{
+  for(const page of ['home','arenas','settings'])
+  for(const view of [{},{started:true,inVR:true},{started:true,over:true,inVR:true,calibrating:{t:2}},{started:true,inVR:true,daily:{no:3,done:false}},{daily:{no:3,done:true}}]){
+    const b=menuButtons({page,difficulty:'easy',hand:'right',sound:true,haptics:true,height:'auto',tableCm:83,arenas:Array.from({length:10},(_,i)=>({index:i,id:'a'+i,name:'ARENA '+i,unlocked:i<3})),arena:0,...view});
+    for(const x of b){assert.ok(x.x>=40&&x.x+x.w<=1010&&x.y>=100&&x.y+x.h<=810,page+' '+x.id);}
+    for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const p=b[i],q=b[j];assert.ok(p.x+p.w<=q.x||q.x+q.w<=p.x||p.y+p.h<=q.y||q.y+q.h<=p.y,page+': '+p.id+' overlaps '+q.id);}
     for(const x of b)assert.equal(hitButton(b,x.x+x.w/2,x.y+x.h/2).id,x.id);
+    if(page!=='home')assert.equal(b.filter(x=>x.id==='page:home').length,1,page+' has exactly one BACK');
   }
   const fresh=menuButtons({difficulty:'easy',hand:'right'}),over=menuButtons({started:true,over:true});
   assert.equal(fresh[0].label,'PLAY');assert.equal(over[0].label,'REMATCH');assert.ok(!over.some(b=>b.id==='restart'));
   assert.ok(!fresh.some(b=>b.id==='exit'),'no EXIT VR button outside the headset');
   assert.equal(hitButton(fresh,5,5),null);
+  assert.ok(fresh.some(b=>b.id==='online'),'ONLINE is on the home screen');
+  assert.ok(!fresh.some(b=>b.id==='page:arenas'),'no ARENA door when the engine gave no arenas (the simple fallback game)');
+});
+test('home is short: the settings live one tap away',()=>{
+  const home=menuButtons({arenas:Array.from({length:10},(_,i)=>({index:i,id:'a'+i,name:'A'+i,unlocked:true})),arena:2,started:true,inVR:true,daily:{no:1}});
+  assert.ok(home.length<=10,'home has '+home.length+' buttons');
+  for(const id of ['lower','raise','auto','match','hand:left','hand:right','sound','haptics'])assert.ok(!home.some(b=>b.id===id),id+' is on the settings screen');
+  const set=menuButtons({page:'settings',inVR:true,hand:'right'}).map(b=>b.id);
+  for(const id of ['lower','raise','auto','match','hand:left','hand:right','sound','haptics','exit','page:home'])assert.ok(set.includes(id),id);
+  assert.equal(applyButton({...DEFAULTS},'page:settings'),'page');
 });
 test('menu buttons change the options they say they change',()=>{
   const o={...DEFAULTS};
@@ -64,12 +76,13 @@ test('NORMAL keeps the original VR CPU; HARD and CTW react faster and move faste
     assert.ok(Math.hypot(p.x-old.x,p.y-old.y)<=1.25*1.4/60+1e-10);move(s,1,p.x,p.y);}
 });
 test('arena buttons: ten of them, locked ones marked, ids carry the engine index',()=>{
-  const arenas=Array.from({length:10},(_,i)=>({index:i,name:'A'+i,unlocked:i<3}));
-  const b=menuButtons({arenas,arena:1}).filter(x=>x.id.startsWith('arena:'));
+  const arenas=Array.from({length:10},(_,i)=>({index:i,id:'a'+i,name:'A'+i,unlocked:i<3}));
+  const b=menuButtons({page:'arenas',arenas,arena:1}).filter(x=>x.id.startsWith('arena:'));
   assert.equal(b.length,10);assert.deepEqual(b.map(x=>x.locked),arenas.map(a=>!a.unlocked));
-  assert.equal(b.find(x=>x.active).id,'arena:1');
+  assert.equal(b.find(x=>x.active).id,'arena:1');assert.deepEqual(b.map(x=>x.thumb),arenas.map(a=>a.id));
   assert.equal(applyButton({...DEFAULTS},'arena:4'),'arena');
-  assert.equal(menuButtons({}).filter(x=>x.id.startsWith('arena:')).length,0);
+  assert.equal(menuButtons({page:'arenas'}).filter(x=>x.id.startsWith('arena:')).length,0);
+  assert.equal(menuButtons({arenas,arena:1}).filter(x=>x.id.startsWith('arena:')).length,0,'home shows one ARENA door, not ten buttons');
 });
 test('saved arena is validated',()=>{
   assert.equal(sanitize({arena:3}).arena,3);assert.equal(sanitize({arena:12}).arena,0);assert.equal(sanitize({arena:'x'}).arena,0);
@@ -110,6 +123,9 @@ test('backAction: every online screen has a way out', () => {
   for (const p of ['searching', 'connecting', 'waiting']) assert.equal(backAction(on(p)), 'ol:cancel');
   for (const p of ['found', 'playing']) assert.equal(backAction(on(p)), 'ol:resume');
   for (const p of ['over', 'left', 'lost']) assert.equal(backAction(on(p)), 'ol:menu');
+});
+test('backAction: arenas and settings go back to the options home first', () => {
+  for (const page of ['arenas', 'settings']) for (const started of [false, true]) assert.equal(backAction({ online: null, page, started, over: false }), 'page:home');
 });
 test('backAction: options menu resumes a paused match, is home otherwise', () => {
   assert.equal(backAction({ online: null, started: true, over: false }), 'primary');

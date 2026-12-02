@@ -55,25 +55,51 @@ export function updatePoke(poke,depth){
 
 // Menu canvas is MENU_W x MENU_H pixels, drawn on a 0.72 x 0.584 m panel.
 export const MENU_W=1024, MENU_H=830;
-// view.arenas: [{index,name,unlocked}] from the engine; locked arenas are drawn
+// The menu is three screens, one job each, so nothing is crowded and every
+// screen has one obvious way back:
+//   home      PLAY / RESUME, DAILY, ONLINE, CPU level, and two doors: ARENA and SETTINGS
+//   arenas    the ten arenas as pictures (locked ones dimmed)
+//   settings  table height, paddle hand, sound, vibration, EXIT VR
+// view.arenas: [{index,id,name,unlocked}] from the engine; locked arenas are drawn
 // dimmed and are never selectable (the scene refuses them too).
+export const MENU_PAGES=['home','arenas','settings'];
 export function menuButtons(view){
-  const b=[],row=(y,items,x0=56,gap=16,h=84)=>{let x=x0;for(const it of items){b.push({...it,x,y,w:it.w,h});x+=it.w+gap;}};
-  const primary=view.over?'REMATCH':view.started?'RESUME':'PLAY';
-  const d=view.daily; // the right end of this row (x > 800) is left free for a future ONLINE button.
-  // {no,done} from the engine; absent in the simple fallback game
-  row(120,[{id:'primary',label:primary,w:view.started&&!view.over?300:440,accent:true},...(view.started&&!view.over?[{id:'restart',label:'RESTART',w:170}]:[]),...(d?[{id:'daily',label:d.done?'DAILY DONE':'DAILY #'+d.no,w:220,locked:!!d.done,active:false}]:[])]);
-  row(236,DIFFICULTIES.map(d=>({id:'diff:'+d.key,label:d.label,w:200,active:view.difficulty===d.key})),330,16,76);
+  const page=MENU_PAGES.includes(view.page)?view.page:'home';
+  const b=[],add=(id,label,x,y,w,h,extra)=>b.push({id,label,x,y,w,h,...extra});
   const arenas=view.arenas||[];
-  arenas.slice(0,ARENA_COUNT).forEach((a,i)=>{
-    const col=i%5,r=Math.floor(i/5),w=172;
-    b.push({id:'arena:'+a.index,label:a.name,x:56+col*(w+13),y:376+r*72,w,h:60,active:view.arena===a.index,locked:!a.unlocked,small:true});
-  });
-  row(524,[{id:'lower',label:'−',w:90},{id:'raise',label:'+',w:90},{id:'auto',label:'AUTO',w:150,active:view.height==='auto'},{id:'match',label:view.calibrating?'HOLD STILL…':'MATCH MY HAND',w:300,active:!!view.calibrating}],330,16,76);
-  row(624,[{id:'hand:left',label:'LEFT',w:160,active:view.hand==='left'},{id:'hand:right',label:'RIGHT',w:160,active:view.hand==='right'}],330,16,76);
-  row(624,[{id:'sound',label:view.sound?'SOUND ON':'SOUND OFF',w:300,active:view.sound}],690,16,76);
-  row(724,[{id:'haptics',label:view.haptics?'ON':'OFF',w:300,active:view.haptics}],330,16,76);
-  if(view.inVR)row(724,[{id:'exit',label:'EXIT VR',w:300}],668,16,76);
+  if(page!=='home')add('page:home','BACK',56,124,220,84,{back:true});
+  if(page==='arenas'){
+    arenas.slice(0,ARENA_COUNT).forEach((a,i)=>{
+      const col=i%2,r=Math.floor(i/2);
+      add('arena:'+a.index,a.name,56+col*(448+16),232+r*(92+12),448,92,{thumb:a.id,active:view.arena===a.index,locked:!a.unlocked,arena:true});
+    });
+    return b;
+  }
+  if(page==='settings'){
+    add('lower','−',330,244,90,84);add('raise','+',436,244,90,84);add('auto','AUTO',542,244,150,84,{active:view.height==='auto'});
+    add('match',view.calibrating?'HOLD STILL…':'MATCH MY HAND',708,244,260,84,{active:!!view.calibrating});
+    add('hand:left','LEFT',330,364,200,84,{active:view.hand==='left'});add('hand:right','RIGHT',546,364,200,84,{active:view.hand==='right'});
+    add('sound',view.sound?'ON':'OFF',330,484,200,84,{active:view.sound});
+    add('haptics',view.haptics?'ON':'OFF',330,604,200,84,{active:view.haptics});
+    if(view.inVR)add('exit','EXIT VR',668,716,300,76);
+    return b;
+  }
+  const live=view.started&&!view.over,d=view.daily;
+  const primary=view.over?'REMATCH':view.started?'RESUME':'PLAY';
+  if(live){
+    add('primary',primary,56,124,416,120,{accent:true,big:true});add('restart','RESTART',488,124,208,120,{big:true});
+    if(d)add('daily',d.done?'DAILY DONE':'DAILY #'+d.no,712,124,256,120,{locked:!!d.done,big:true});
+  }else{
+    add('primary',primary,56,124,d?456:912,120,{accent:true,big:true});
+    if(d)add('daily',d.done?'DAILY DONE':'DAILY #'+d.no,528,124,440,120,{locked:!!d.done,big:true});
+  }
+  add('online','ONLINE',56,264,912,96,{});
+  DIFFICULTIES.forEach((df,i)=>add('diff:'+df.key,df.label,330+i*216,384,200,84,{active:view.difficulty===df.key}));
+  const cur=arenas.find(a=>a.index===view.arena);
+  if(arenas.length)add('page:arenas',cur?cur.name:'ARENA',56,500,448,190,{tile:'arena',thumb:cur&&cur.id,sub:'ARENA'});
+  const cm=Number.isFinite(view.tableCm)?Math.round(view.tableCm)+' CM · ':'';
+  add('page:settings','SETTINGS',arenas.length?520:56,500,arenas.length?448:912,190,{tile:'settings',sub:cm+(view.hand==='left'?'LEFT':'RIGHT')+' HAND'});
+  if(view.inVR)add('exit','EXIT VR',668,716,300,76);
   return b;
 }
 // Hit slop: a press that lands just outside a button (within SLOP canvas px,
@@ -106,17 +132,18 @@ export function acceptSelect(last,key,now,gap=SELECT_GAP_MS){
 export function applyButton(options,id){
   if(id.startsWith('diff:')){options.difficulty=id.slice(5);return 'difficulty';}
   if(id.startsWith('hand:')){options.hand=id.slice(5);return 'hand';}
+  if(id.startsWith('page:'))return 'page';   // the scene shows that screen
   if(id.startsWith('arena:'))return 'arena'; // the scene checks the arena is unlocked, then sets options.arena
   if(id==='sound'){options.sound=!options.sound;return 'sound';}
   if(id==='haptics'){options.haptics=!options.haptics;return 'haptics';}
   if(id==='auto'){options.height='auto';return 'height';}
-  return id; // primary, restart, lower, raise, match, exit: handled by the scene
+  return id; // primary, restart, daily, online, lower, raise, match, exit: handled by the scene
 }
 
 // One step back, for the controller A/B/X/Y button and the Esc key. Returns the
 // id of the button that does it, so the scene presses exactly what a fingertip
 // would: every screen has a way out, and the button never does nothing on a
-// screen that has somewhere to go. v: {online:{on,phase,page}|null, started, over}.
+// screen that has somewhere to go. v: {online:{on,phase,page}|null, page, started, over}.
 export function backAction(v){
   const o=v.online;
   if(o&&o.on){
@@ -125,6 +152,7 @@ export function backAction(v){
     if(o.phase==='found'||o.phase==='playing')return 'ol:resume'; // hide the panel, keep the match
     return 'ol:menu';                                           // over / left / lost -> options
   }
+  if(v.page&&v.page!=='home')return 'page:home';                  // arenas / settings -> options home
   if(v.started&&!v.over)return 'primary';                        // RESUME
   return null;                                                  // the options menu before a first match is the home screen
 }
