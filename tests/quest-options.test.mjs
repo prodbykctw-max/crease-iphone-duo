@@ -100,3 +100,19 @@ test('a press just outside a button still lands on the nearest one; far misses d
   assert.equal(hitButton(b,p.x-SLOP+2,p.y+10).id,'primary');
   assert.equal(hitButton(b,p.x+p.w/2,p.y-SLOP-5),null);
 });
+
+// The controller B button / Esc steps back one screen, and never dead-ends.
+import {backAction} from '../assets/quest-options.mjs';
+test('backAction: every online screen has a way out', () => {
+  const on = (phase, page = 'home') => ({ online: { on: true, phase, page }, started: false, over: false });
+  assert.equal(backAction(on('idle', 'keypad')), 'ol:back');
+  assert.equal(backAction(on('idle')), 'ol:back');
+  for (const p of ['searching', 'connecting', 'waiting']) assert.equal(backAction(on(p)), 'ol:cancel');
+  for (const p of ['found', 'playing']) assert.equal(backAction(on(p)), 'ol:resume');
+  for (const p of ['over', 'left', 'lost']) assert.equal(backAction(on(p)), 'ol:menu');
+});
+test('backAction: options menu resumes a paused match, is home otherwise', () => {
+  assert.equal(backAction({ online: null, started: true, over: false }), 'primary');
+  assert.equal(backAction({ online: null, started: false, over: false }), null);
+  assert.equal(backAction({ online: null, started: true, over: true }), null);
+});
