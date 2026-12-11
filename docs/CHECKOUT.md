@@ -1,4 +1,8 @@
-# Premium Pass checkout (Lemon Squeezy)
+# Premium Pass checkout
+
+> **Status (2026-12-11): live checkout is Stripe.** Lemon Squeezy declined the CREASE store on 2026-11-16 (it is winding down), so the Lemon Squeezy half of this file is kept only for reference. Jump to **"Stripe checkout"** below. The Lemon Squeezy ids in `commerce-config.js` and `wrangler.jsonc` are intentionally empty.
+
+## Lemon Squeezy (not in use)
 
 The Premium Pass is a one-time **$2.99** purchase on Lemon Squeezy, with a **license key** that unlocks the pass in the game. The code is in the repo; nothing is live until the store exists and the steps under "Go-live" are done. Until then every setting in `assets/commerce-config.js` is empty, the Premium Garage shows a disabled **COMING SOON** button, and nothing links anywhere.
 
