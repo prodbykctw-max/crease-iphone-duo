@@ -16,7 +16,7 @@ body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center
  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif}
 .card{width:100%;max-width:440px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:28px 22px 26px;
  box-shadow:0 0 0 1px rgba(255,42,138,.15),0 0 40px rgba(176,38,255,.25),0 20px 60px rgba(0,0,0,.6)}
-.brand{display:inline-block;margin-bottom:18px}
+.brand{display:inline-block;margin-bottom:18px;position:relative}.brand::after{content:"";position:absolute;inset:-5px 0}
 .brand img{display:block;height:34px;width:auto;max-width:100%}
 .code{margin:0;font-size:clamp(64px,22vw,96px);font-weight:900;font-style:italic;letter-spacing:.08em;line-height:1;padding-left:.08em;
  background:linear-gradient(90deg,var(--p1),var(--p2));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(255,37,137,.4))}
