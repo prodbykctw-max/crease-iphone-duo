@@ -49,6 +49,14 @@ root of `main`, so anything merged there is live within minutes.
 
 ## Things that bite
 
+- **Home-screen app dead band (fixed 2026-12-16).** iOS starts an installed app
+  with viewport-fit=cover + black-translucent one status-bar height short
+  (WebKit bug 301108): owner's iPhone showed a solid band from 793pt to the foot
+  of an 852pt screen. `@media (display-mode: standalone), (display-mode:
+  fullscreen) { html, body { height: 100vh } }` in index.html makes the view
+  grow on launch; onResize picks it up. Do not size anything past innerHeight
+  to "fill" the band: content past the short line is cut off, not shown.
+
 - **Cache tags.** Scripts are loaded as `assets/<name>.js?v=<hash>`. Browsers
   cache on the URL, so changing a file without changing its tag means returning
   players keep the old one forever. This already happened:
