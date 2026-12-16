@@ -26,6 +26,13 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
   touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","SF Pro Display",system-ui,"Segoe UI",Roboto,sans-serif}
+/* Installed app (home screen): iOS starts a viewport-fit=cover + black-translucent
+   app one status-bar height short (WebKit bug 301108), leaving a dead band at the
+   bottom until the phone is rotated. Sizing the root to 100vh (the full screen)
+   there makes the view grow on launch; it fires resize, which onResize handles.
+   The Safari tab keeps height:100%. Same fix as Will Hill, 2026-12-15, confirmed
+   on the owner's iPhone. */
+@media (display-mode: standalone), (display-mode: fullscreen){html,body{height:100vh}}
 #cv{position:fixed;left:0;top:0;display:block}
 #safe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
