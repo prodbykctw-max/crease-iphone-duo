@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="favicon.ico?v=logo-a" sizes="32x32"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=logo-a"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=logo-a"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-O+7xP4+30yjEdogWsEF4OSrPKMALpd/27ZEBJrfZDpw='; connect-src 'self' https://crease-online.prodbykctw.workers.dev wss://crease-online.prodbykctw.workers.dev; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CREASE · Play Air Hockey Online, Free</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="favicon.ico?v=logo-a" sizes="32x32"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=logo-a"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=logo-a"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6NW/A3dofZpb56ttufOwiDH2YinvvHzL0hGfKz0CZ1c='; connect-src 'self' https://crease-online.prodbykctw.workers.dev wss://crease-online.prodbykctw.workers.dev; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{--bars-bg:#0a0118;--bars-ink:#f3e9ff;--bars-hot:#2de2e6}</style><script src="assets/fullscreen.js?v=e0f56a305f"></script><title>CREASE · Play Air Hockey Online, Free</title>
 <meta name="description" content="Play CREASE online free — neon air hockey against another person in your browser. Tap QUICK MATCH to be paired with whoever is looking for a game, or share a room code to play a friend. No download, no account.">
 <link rel="canonical" href="https://playcrease.app/online.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
@@ -29,6 +29,16 @@ small{display:block;color:#bfadd7}
 .about{text-align:left;margin:28px 6px 8px;border-top:1px solid #2a1745;padding-top:8px}.about h2{font-size:17px;color:#2de2e6;letter-spacing:.02em}.about p{font-size:14px;line-height:1.55}.about a{display:inline;padding:0;margin:0;border:0;background:none;color:#2de2e6;text-decoration:underline}
 button:focus-visible,a:focus-visible{outline:2px solid #2de2e6;outline-offset:4px}
 .legal{margin:22px 6px 4px;font-size:12px;line-height:1.6;color:#bfadd7}.legal p{margin:2px 0;font-size:12px}.legal a{display:inline;padding:0;margin:0;border:0;background:none;color:#bfadd7;text-decoration:underline;text-underline-offset:3px}
+#status{-webkit-user-select:text;user-select:text}body{overflow:auto}
+/* a live match: the whole table on screen, nothing to scroll. Upright you play from the bottom, sideways from the left. */
+body.live{position:fixed;inset:0;overflow:hidden;touch-action:none}
+body.live main{position:absolute;inset:0;max-width:none;display:grid;grid-template:auto minmax(0,1fr)/1fr auto 1fr;gap:4px 8px;align-items:center;justify-items:center;padding:calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+body.live main>:not(#status,#score,#table,#leave){display:none}
+body.live #status{grid-area:1/1;margin:0;min-height:0;font-size:14px;justify-self:start;text-align:left}body.live #score{grid-area:1/2;line-height:1}body.live #leave{grid-area:1/3;justify-self:end;margin:0;padding:11px 12px;min-height:44px;font-size:13px}
+body.live #table{grid-area:2/1/3/4;width:auto;height:auto;max-width:100%;max-height:100%;margin:0}
+body.live.wide main{grid-template:1fr auto 1fr/92px minmax(0,1fr)}
+body.live.wide #status{grid-area:1/1;align-self:end;justify-self:center;text-align:center;font-size:12px}body.live.wide #score{grid-area:2/1;font-size:26px;white-space:nowrap}body.live.wide #leave{grid-area:3/1;align-self:start;justify-self:center;font-size:12px;padding:8px}
+body.live.wide #table{grid-area:1/2/4/3}
 </style><main><h1><img src="assets/crease-wordmark.svg?v=logo-a" alt="CREASE" width="824" height="164"></h1><p>First to seven, live against another player</p>
 <section id="lobby">
   <button id="quick">QUICK MATCH</button>
@@ -84,6 +94,7 @@ function connect(code,create){
         :'Opponent found · starting';
       $('copy').hidden=searching;$('leave').hidden=false;
     }
+    if(m.type==='ready'||m.type==='state')setLive(true);
     if(m.type==='ready'){searching=false;tries=0;$('status').textContent='Opponent found · starting';$('cancel').hidden=true;$('copy').hidden=true;}
     if(m.type==='state'){
       state=m.state;
@@ -93,6 +104,7 @@ function connect(code,create){
     }
   };
   ws.onclose=()=>{
+    setLive(false);
     $('copy').hidden=$('leave').hidden=true;
     if(searching&&tries<6){$('status').textContent='Still looking…';setTimeout(findMatch,400);return;}
     searching=false;$('cancel').hidden=true;setLobby(true);
@@ -141,9 +153,18 @@ $('copy').onclick=async()=>{
   catch{$('status').textContent='Share this room code: '+room;}
 };
 
+// Sideways the table lies on its side: your end is on the left, and your right hand is towards the bottom of the screen.
+let live=false,wide=false;
+function fitTable(){
+  const w=live&&innerWidth>innerHeight;document.body.classList.toggle('wide',w);
+  if(w!==wide){wide=w;const c=$('table');c.width=w?1080:600;c.height=w?600:1080;}
+}
+function setLive(on){if(on===live)return;live=on;document.body.classList.toggle('live',on);if(on)scrollTo(0,0);fitTable();}
+addEventListener('resize',fitTable);
+
 function input(e){
-  const r=$('table').getBoundingClientRect();
-  sendMove((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height*1.8);
+  const r=$('table').getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;
+  if(wide)sendMove(v,(1-u)*1.8);else sendMove(u,v*1.8);
 }
 // x across [0,1], y along [0,1.8], seen from your own end (the bottom).
 function sendMove(x,y){
@@ -156,7 +177,7 @@ $('table').onpointerdown=e=>{$('table').setPointerCapture(e.pointerId);input(e);
 $('table').onpointermove=e=>{if(e.buttons||e.pointerType==='touch')input(e);};
 
 function draw(){
-  ctx.clearRect(0,0,600,1080);ctx.save();ctx.scale(600,600);ctx.lineWidth=.002;ctx.strokeStyle='#42204d';
+  ctx.clearRect(0,0,1080,1080);ctx.save();ctx.scale(600,600);if(wide)ctx.transform(0,1,-1,0,1.8,0);ctx.lineWidth=.002;ctx.strokeStyle='#42204d';
   for(let i=0;i<=18;i++){ctx.beginPath();ctx.moveTo(0,i*.1);ctx.lineTo(1,i*.1);ctx.stroke();}
   for(let i=0;i<=10;i++){ctx.beginPath();ctx.moveTo(i*.1,0);ctx.lineTo(i*.1,1.8);ctx.stroke();}
   ctx.strokeStyle='#d942bc';ctx.beginPath();ctx.moveTo(0,.9);ctx.lineTo(1,.9);ctx.stroke();

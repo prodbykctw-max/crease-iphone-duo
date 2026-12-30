@@ -110,3 +110,6 @@ llms.txt, llms-full.txt, sitemap.xml, robots.txt, manifest.webmanifest, icons, o
 ```
 
 More context: [`docs/STATUS.md`](docs/STATUS.md), [`docs/LAUNCH.md`](docs/LAUNCH.md).
+
+## Phones, both ways round
+`assets/fullscreen.js` is the same file in every game: the "Swipe up for full screen" screen when an iPhone is sideways and Safari is showing its bars (Android gets a tap for full screen), and the guard that stops a held finger opening menus or selecting text. Change it in one game, copy it to all. Test it on a computer with `?bars=iphone` in a short, wide window.
