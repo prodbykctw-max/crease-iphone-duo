@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="favicon.ico?v=logo-a" sizes="32x32"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=logo-a"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=logo-a"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6NW/A3dofZpb56ttufOwiDH2YinvvHzL0hGfKz0CZ1c='; connect-src 'self' https://crease-online.prodbykctw.workers.dev wss://crease-online.prodbykctw.workers.dev; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{--bars-bg:#0a0118;--bars-ink:#f3e9ff;--bars-hot:#2de2e6}</style><script src="assets/fullscreen.js?v=e0f56a305f"></script><title>CREASE · Play Air Hockey Online, Free</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="favicon.ico?v=logo-a" sizes="32x32"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=logo-a"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=logo-a"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Egdj6FmFTAXcMiAByNpGNvXudOoNE34Ru1BceZmuLFw='; connect-src 'self' https://crease-online.prodbykctw.workers.dev wss://crease-online.prodbykctw.workers.dev; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{--bars-bg:#0a0118;--bars-ink:#f3e9ff;--bars-hot:#2de2e6}</style><script src="assets/fullscreen.js?v=e0f56a305f"></script><title>CREASE · Play Air Hockey Online, Free</title>
 <meta name="description" content="Play CREASE online free — neon air hockey against another person in your browser. Tap QUICK MATCH to be paired with whoever is looking for a game, or share a room code to play a friend. No download, no account.">
 <link rel="canonical" href="https://playcrease.app/online.html">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
@@ -57,14 +57,14 @@ body.live.wide #table{grid-area:1/2/4/3}
 <a href="./">BACK TO CREASE</a>
 <section class="about" aria-labelledby="about-h">
   <h2 id="about-h">Free online air hockey</h2>
-  <p>CREASE online is a live, first-to-7 air hockey match against another person, in your browser. Tap QUICK MATCH and you are paired with whoever else is looking for a game. To play a friend, tap CREATE A ROOM and send them the invite link or the room code.</p>
+  <p>CREASE online is a live, first-to-7 air hockey match against another person, in your browser. Tap QUICK MATCH and you are paired with whoever else is looking for a game. To play a friend, tap CREATE A ROOM and send them the invite link or the room code. Once two players are in, anyone else who opens the code watches the match live.</p>
   <p>You always play from the bottom of your screen: drag your paddle on your half of the table. The server runs the puck, the score and the paddle limits, so a player can't move a paddle where the rules don't allow or invent a goal. No download, no account, no payment.</p>
   <p>Want to play the CPU, or two people on one phone? <a href="./">Play CREASE</a>. It was made for the iPhone Duo: open it for two players, one on each side; close it for you vs the CPU.</p>
 </section>
 <footer class="legal"><p><a href="privacy/">Privacy</a> · <a href="terms/">Terms</a> · <a href="mailto:prodbykctw@gmail.com">Contact</a></p><p>Not affiliated with Apple Inc. iPhone is a trademark of Apple Inc.</p></footer></main>
-<script src="online-config.js"></script><script type="module">
+<script src="online-config.js"></script><script type="module" src="assets/online-net.mjs?v=c120d9fd91"></script><script type="module">
 const $=id=>document.getElementById(id),ctx=$('table').getContext('2d');
-let ws=null,player=0,state=null,lastSend=0,room='',searching=false,tries=0;
+let ws=null,player=0,state=null,net=null,watching=false,pinger=0,room='',searching=false,tries=0;
 const endpoint=window.CREASE_ONLINE_URL;
 const lobbyButtons=['quick','create','join'];
 const setLobby=on=>lobbyButtons.forEach(id=>{$(id).disabled=!on;});
@@ -77,33 +77,40 @@ if(!endpoint){
 const initialCode=new URL(location.href).searchParams.get('room');
 if(initialCode){$('code').value=initialCode.toUpperCase();}
 
-function connect(code,create){
+function connect(code,create,joining=false){
   if(ws){try{ws.close();}catch{}}
   room=code;
   const url=new URL('/room/'+room,endpoint);
   url.protocol=url.protocol==='https:'?'wss:':'ws:';
   if(create)url.searchParams.set('create','1');
-  state=null;ws=new WebSocket(url);if(hostTap)hostTap(ws);
+  // a room that already has two players: watch it
+  if(joining)url.searchParams.set('watch','1');
+  state=null;watching=false;net=CreaseNet.createNet();clearInterval(pinger);
+  const sock=ws=new WebSocket(url);if(hostTap)hostTap(ws);
   setLobby(false);$('cancel').hidden=false;$('cancel').focus();
   ws.onmessage=e=>{
     let m;try{m=JSON.parse(e.data);}catch{return;}
+    if(ws!==sock)return;
+    if(m.type==='pong')net.pong(m,performance.now());
     if(m.type==='joined'){
-      player=m.player;
+      player=m.player;watching=!!m.watching;net.joined(player,watching);
       $('status').textContent=player===0
         ?(searching?'Looking for an opponent…':'Room '+room+' · waiting for your friend')
-        :'Opponent found · starting';
+        :watching?'Joining as a spectator…':'Opponent found · starting';
+      $('leave').textContent=watching?'STOP WATCHING':'LEAVE MATCH';
       $('copy').hidden=searching;$('leave').hidden=false;
     }
-    if(m.type==='ready'||m.type==='state')setLive(true);
+    if(m.type==='ready'||m.type==='state'){setLive(true);startPings(sock);}
     if(m.type==='ready'){searching=false;tries=0;$('status').textContent='Opponent found · starting';$('cancel').hidden=true;$('copy').hidden=true;}
     if(m.type==='state'){
-      state=m.state;
-      $('status').textContent=state.winner?(state.winner===player+1?'YOU WIN':'OPPONENT WINS')
-        :state.countdown>0?'Get ready…':'Match live';
+      state=m.state;net.state(m,performance.now());
+      $('status').textContent=state.winner?(watching?(state.winner===1?'BLUE WINS':'PINK WINS'):state.winner===player+1?'YOU WIN':'OPPONENT WINS')
+        :watching?'Watching live':state.countdown>0?'Get ready…':'Match live'+(m.watching?' · '+m.watching+' watching':'');
       $('score').textContent=state.score[player]+' : '+state.score[1-player];
     }
   };
   ws.onclose=()=>{
+    if(ws===sock)clearInterval(pinger);
     setLive(false);
     $('copy').hidden=$('leave').hidden=true;
     if(searching&&tries<6){$('status').textContent='Still looking…';setTimeout(findMatch,400);return;}
@@ -111,6 +118,14 @@ function connect(code,create){
     $('status').textContent='Match ended. Start another when you are ready.';
   };
   ws.onerror=()=>{if(!searching)$('status').textContent='Could not connect. Check the code and try again.';};
+}
+
+// A few quick pings when the match starts, then one every two seconds.
+function startPings(sock){
+  if(sock.pinging)return;sock.pinging=true;let n=0;
+  const ping=()=>{if(sock.readyState===1)sock.send(JSON.stringify(net.ping(performance.now())));};
+  ping();clearInterval(pinger);
+  pinger=setInterval(()=>{if(ws===sock&&(++n<6||n%8===0))ping();},250);
 }
 
 // Quick match: ask the lobby who is waiting. If that room has already gone
@@ -141,7 +156,7 @@ $('join').onclick=()=>{
   searching=false;tries=0;
   const code=$('code').value.toUpperCase().trim();
   if(!/^[A-Z2-9]{10}$/.test(code)){$('status').textContent='A room code is ten letters and numbers.';return;}
-  connect(code,false);
+  connect(code,false,!hostTap);
 };
 $('cancel').onclick=()=>{searching=false;tries=99;if(ws){try{ws.close();}catch{}}
   $('cancel').hidden=true;setLobby(true);$('quick').focus();$('status').textContent='Stopped looking.';};
@@ -169,14 +184,19 @@ function input(e){
 // x across [0,1], y along [0,1.8], seen from your own end (the bottom).
 function sendMove(x,y){
   if(!ws||ws.readyState!==1||!state)return false;
-  const now=performance.now();if(now-lastSend<30)return false;lastSend=now;
+  if(watching)return false;
   if(player===1){x=1-x;y=1.8-y;}
-  ws.send(JSON.stringify({type:'move',x,y}));return true;
+  net.move(x,y,performance.now());return flush();
+}
+function flush(){
+  const m=ws&&ws.readyState===1&&net?net.outgoing(performance.now()):null;
+  if(!m)return false;ws.send(JSON.stringify(m));return true;
 }
 $('table').onpointerdown=e=>{$('table').setPointerCapture(e.pointerId);input(e);};
 $('table').onpointermove=e=>{if(e.buttons||e.pointerType==='touch')input(e);};
 
 function draw(){
+  flush();const state=net?net.view(performance.now()):null;
   ctx.clearRect(0,0,1080,1080);ctx.save();ctx.scale(600,600);if(wide)ctx.transform(0,1,-1,0,1.8,0);ctx.lineWidth=.002;ctx.strokeStyle='#42204d';
   for(let i=0;i<=18;i++){ctx.beginPath();ctx.moveTo(0,i*.1);ctx.lineTo(1,i*.1);ctx.stroke();}
   for(let i=0;i<=10;i++){ctx.beginPath();ctx.moveTo(i*.1,0);ctx.lineTo(i*.1,1.8);ctx.stroke();}
@@ -192,7 +212,7 @@ function draw(){
 draw();
 // Test hook: lets an automated run read what a real player would see. Only on
 // a local server (localhost / 127.0.0.1) or with ?qa=1.
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||new URLSearchParams(location.search).get('qa')==='1')window.__online={get state(){return state;},get player(){return player;},get room(){return room;},
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||new URLSearchParams(location.search).get('qa')==='1')window.__online={get state(){return state;},get view(){return net?net.view(performance.now()):null;},get rtt(){return net?net.rtt:0;},get watching(){return watching;},get player(){return player;},get room(){return room;},
   get status(){return $('status').textContent;},get connected(){return !!ws&&ws.readyState===1;}};
 // VR host: vr.html loads this page in a hidden frame with ?vrhost=1 and plays online in
 // the headset through this same client (same lobby, rooms and messages as the phone).
@@ -215,6 +235,8 @@ if((()=>{try{return new URLSearchParams(location.search).get('vrhost')==='1'&&wi
       if(!/^[A-Z2-9]{10}$/.test(code))return false;searching=false;tries=0;connect(code,true);return true;},
     join(code){if(!endpoint||!idle())return false;$('code').value=String(code||'');$('join').click();return !idle();},
     cancel(){if(idle())return false;$('cancel').click();return true;},
-    move:(x,y)=>sendMove(x,y)};
+    move:(x,y)=>sendMove(x,y),
+    // the table to draw this frame (the poll() state is only the last thing the server said)
+    view:()=>net?net.view(performance.now()):null};
 }
 </script></html>

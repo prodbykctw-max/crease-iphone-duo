@@ -26,6 +26,15 @@ const EMPTY_MS=60000;
 // A finished match stays open this many 60 Hz ticks (~5 s) so both players
 // see the result, then closes.
 const END_TICKS=300;
+// Lag compensation: a move is stamped with the tick the player made it on. One
+// that arrives late is put back on that tick and the ticks since are replayed,
+// at most this many (150 ms). Never past a goal: goals are final.
+export const REWIND=9;
+// A move stamped ahead of the server waits for its tick, at most this many.
+export const LEAD=12;
+// People who may watch one room (a room code opened once both players are in).
+export const MAX_WATCHERS=20;
+const copy=s=>({...s,score:[...s.score],paddles:s.paddles.map(p=>({...p})),puck:{...s.puck}});
 
 function newCode(){
   return Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>ALPHABET[n%32]).join('');
@@ -137,7 +146,10 @@ export class Lobby {
 }
 
 export class Room {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.players=[];this.state=initial();this.targets=[null,null];this.timer=null;this.ticks=0;this.endAt=0;}
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.players=[];this.watchers=[];this.timer=null;this.reset();}
+  // targets: where each hand wants its paddle. inputs: recent moves by tick.
+  // past: the table before each recent tick. floor: no rewinding before this tick.
+  reset(){this.state=initial();this.targets=[null,null];this.ticks=0;this.endAt=0;this.t0=0;this.inputs=[];this.past=[];this.floor=0;this.lastAt=[0,0];}
   // Tells the lobby about this room without holding up the caller.
   tellLobby(path){
     if(!this.code||!this.env||!this.env.LOBBY)return;
@@ -147,18 +159,81 @@ export class Room {
       this.ctx.waitUntil?.(sent);
     }catch{}
   }
-  // Ends the match: stops the loop, resets the table, closes both sockets.
+  // Ends the match: stops the loop, resets the table, closes every socket.
   end(){
     this.tellLobby('gone');
-    clearInterval(this.timer);this.timer=null;const peers=this.players;this.players=[];this.state=initial();this.targets=[null,null];this.endAt=0;for(const ws of peers)try{ws.close(1000,'Match ended');}catch{}}
+    clearInterval(this.timer);this.timer=null;const peers=[...this.players,...this.watchers];this.players=[];this.watchers=[];this.reset();for(const ws of peers)try{ws.close(1000,'Match ended');}catch{}}
   // EMPTY_MS after the first player arrived: nobody joined, so close the room.
   async alarm(){if(this.players.length===1)this.end();}
+  send(msg){const text=JSON.stringify(msg);for(const ws of [...this.players,...this.watchers])try{ws.send(text);}catch{}}
+  // One tick: apply the moves stamped with it, then move paddles and puck.
+  tick(){
+    const n=this.ticks,goals=this.state.score[0]+this.state.score[1];
+    this.past.push({tick:n,state:copy(this.state),targets:[...this.targets]});
+    if(this.past.length>REWIND)this.past.shift();
+    for(const i of this.inputs)if(i.at===n)this.targets[i.player]={...i.to};
+    steer(this.state,this.targets);step(this.state);this.ticks++;
+    if(this.state.score[0]+this.state.score[1]!==goals)this.floor=this.ticks;
+  }
+  // One message's worth of moves, oldest first, then a single replay if any were late.
+  play(player,moves){
+    let from=this.ticks;for(const [to,at] of moves)from=Math.min(from,this.input(player,to,at));
+    const now=this.ticks;if(from>=now||!this.timer)return;
+    const k=this.past.findIndex(p=>p.tick===from);if(k<0)return;
+    const was=this.past[k];this.past.length=k;
+    this.state=copy(was.state);this.targets=[...was.targets];this.ticks=from;
+    while(this.ticks<now)this.tick();
+  }
+  // Files one move under its tick and returns that tick.
+  input(player,to,at){
+    const now=this.ticks,oldest=Math.max(this.floor,this.lastAt[player],this.past.length?this.past[0].tick:now);
+    // Pages from before moves were stamped send no tick: theirs count from now.
+    at=Number.isInteger(at)?Math.min(Math.max(at,Math.min(oldest,now)),now+LEAD):now;
+    at=Math.max(at,this.lastAt[player]);this.lastAt[player]=at;
+    this.inputs=this.inputs.filter(i=>i.at>=now-REWIND&&!(i.at===at&&i.player===player));
+    this.inputs.push({player,to,at});return at;
+  }
+  // The timer runs a little slow under load, so extra ticks keep the match on the clock.
+  run(){
+    const due=Math.floor((Date.now()-this.t0)*.06)-this.ticks;
+    if(due>30)this.t0=Date.now()-(this.ticks+1)/.06;
+    let show=false;
+    for(let n=due>30?1:Math.max(1,Math.min(6,due));n>0;n--){
+      this.tick();if(this.ticks%2===0)show=true;
+      if(this.state.winner&&!this.endAt)this.endAt=this.ticks+END_TICKS;
+      if(this.ticks>60*600||(this.endAt&&this.ticks>=this.endAt)){this.end();return;}
+    }
+    if(show){const msg={type:'state',state:this.state,tick:this.ticks};if(this.watchers.length)msg.watching=this.watchers.length;this.send(msg);}
+  }
+  // Clock sync: hand the player's own time back with the match clock beside it.
+  pong(ws,t){
+    if(!Number.isFinite(t))return;
+    const msg={type:'pong',t};if(this.timer)msg.tick=Math.max(this.ticks,Math.min(this.ticks+1,(Date.now()-this.t0)*.06));
+    try{ws.send(JSON.stringify(msg));}catch{}
+  }
   async fetch(request){
     const url=new URL(request.url),create=url.searchParams.get('create')==='1';
     if(this.players.length===0&&!create)return new Response('Room not found',{status:404});
-    if(this.players.length>=2||this.players.length&&create)return new Response('Room full',{status:409});
+    const watch=this.players.length>=2&&!create&&url.searchParams.get('watch')==='1';
+    if(watch?this.watchers.length>=MAX_WATCHERS:this.players.length>=2||this.players.length&&create)return new Response('Room full',{status:409});
     const pair=new WebSocketPair(),[client,server]=Object.values(pair);server.accept();
-    const player=this.players.length;this.players.push(server);let last=0;
+    let lastPing=0;
+    if(watch){
+      this.watchers.push(server);
+      server.send(JSON.stringify({type:'joined',player:0,watching:true}));
+      server.addEventListener('message',e=>{
+        if(typeof e.data!=='string'||e.data.length>256)return;
+        const now=Date.now();if(now-lastPing<100)return;lastPing=now;
+        try{const m=JSON.parse(e.data);if(m.type==='ping')this.pong(server,m.t);}catch{}
+      });
+      const gone=()=>{this.watchers=this.watchers.filter(w=>w!==server);};
+      server.addEventListener('close',gone,{once:true});server.addEventListener('error',gone,{once:true});
+      return new Response(null,{status:101,webSocket:client});
+    }
+    const player=this.players.length;this.players.push(server);
+    // Moves arrive bunched together on a shaky connection, so a short burst is let
+    // through; over time it is still one per 14 ms.
+    let spare=8,last=Date.now();
     if(player===0){
       this.code=url.pathname.slice(6);
       await this.ctx.storage.setAlarm(Date.now()+EMPTY_MS);
@@ -178,14 +253,20 @@ export class Room {
     }
     server.addEventListener('message',e=>{
       if(typeof e.data!=='string'||e.data.length>256)return;
-      const now=Date.now();if(now-last<14)return;last=now;
-      try{const m=JSON.parse(e.data);if(m.type==='move'){const t=target(player,m.x,m.y);if(t)this.targets[player]=t;}}catch{}
+      const now=Date.now();spare=Math.min(8,spare+(now-last)/14);last=now;if(spare<1)return;spare--;
+      try{const m=JSON.parse(e.data);
+        if(m.type==='move'){
+          // path: up to 4 earlier hand positions since the last message, as [x,y,tick]
+          const path=Array.isArray(m.path)?m.path.slice(0,4).filter(Array.isArray):[];
+          const moves=[...path,[m.x,m.y,m.at]].map(([x,y,at])=>[target(player,x,y),at]).filter(([t])=>t);
+          if(moves.length)this.play(player,moves);
+        }
+        else if(m.type==='ping'&&now-lastPing>=100){lastPing=now;this.pong(server,m.t);}
+      }catch{}
     });
     const close=()=>{if(!this.players.includes(server))return;this.end();};
     server.addEventListener('close',close,{once:true});server.addEventListener('error',close,{once:true});
-    if(this.players.length===2){this.ticks=0;this.endAt=0;this.timer=setInterval(()=>{steer(this.state,this.targets);step(this.state);this.ticks++;if(this.ticks%2===0){const msg=JSON.stringify({type:'state',state:this.state});for(const ws of this.players)try{ws.send(msg);}catch{}}
-      if(this.state.winner&&!this.endAt)this.endAt=this.ticks+END_TICKS;
-      if(this.ticks>60*600||(this.endAt&&this.ticks>=this.endAt))this.end();},1000/60);}
+    if(this.players.length===2&&!this.timer){this.reset();this.t0=Date.now();this.timer=setInterval(()=>this.run(),1000/60);}
     return new Response(null,{status:101,webSocket:client});
   }
 }

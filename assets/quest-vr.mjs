@@ -765,7 +765,7 @@ function onlineFrame(dt,t,tracked){
   // your hand drives your paddle; the server limits its speed and keeps it on your half
   if(br&&(ph==='found'||ph==='playing')&&m.state&&!m.winner&&tracked&&!away)try{br.move(target.x,target.y);}catch{}
   // draw the server's table from your end
-  const v=m.state&&ph!=='searching'&&ph!=='waiting'&&ph!=='connecting'?mine(m.state,m.player):null;
+  const v=m.state&&ph!=='searching'&&ph!=='waiting'&&ph!=='connecting'?mine(br?.view?.()||m.state,m.player):null;
   const rest=[{x:.5,y:1.6},{x:.5,y:.2}],at=v?[v.me,v.them]:rest;
   OL.v=v;
   // The same phone-art pieces as a CPU match, from the server's positions: the table texture draws the paddle glows, the puck's

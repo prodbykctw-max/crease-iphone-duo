@@ -187,7 +187,9 @@ test('the VR client uses the phone page and server unchanged: same messages, sam
   // the bridge only exists when the page is framed with ?vrhost=1
   assert.match(page,/get\('vrhost'\)==='1'&&window\.parent!==window/);
   // one sender for moves, shared by the phone's pointer and the headset: 30 ms apart, flipped for player 1
-  assert.match(page,/function sendMove\(x,y\)\{\s*if\(!ws\|\|ws\.readyState!==1\|\|!state\)return false;\s*const now=performance\.now\(\);if\(now-lastSend<30\)return false;/);
+  assert.match(page,/function sendMove\(x,y\)\{\s*if\(!ws\|\|ws\.readyState!==1\|\|!state\)return false;\s*if\(watching\)return false;\s*if\(player===1\)\{x=1-x;y=1\.8-y;\}\s*net\.move\(x,y,performance\.now\(\)\);return flush\(\);/);
+  assert.match(read('assets/online-net.mjs'),/const SEND_MS=30;/);
+  assert.match(vr,/br\?\.view\?\.\(\)\|\|m\.state/,'the headset draws the same smoothed table as the phone');
   assert.ok(!/new WebSocket/.test(vr),'the headset opens no socket of its own');
   assert.ok(!/fetch\(/.test(read('assets/quest-online.mjs')),'nor asks the lobby itself');
   // a full server match still produces a winner (physics untouched)
