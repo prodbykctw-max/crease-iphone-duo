@@ -459,12 +459,16 @@ test('online: nothing but paddle moves is sent to the relay, and no skin or Desi
   const page = read('online.html'), relay = read('backend/online/worker.mjs');
   const sends = [...page.matchAll(/\.send\(([^;]*)\);/g)].map(m => m[1]);
   assert.ok(sends.length >= 1);
-  for (const s of sends) assert.match(s, /JSON\.stringify\(\{type:'move',x,y\}\)/);
+  // m is what online-net.mjs hands out: the paddle position, the ticks it was made on, nothing else
+  for (const s of sends) assert.match(s, /^JSON\.stringify\((m|net\.ping\(performance\.now\(\)\))\)$/);
+  const net = read('assets/online-net.mjs');
+  assert.deepEqual([...new Set([...net.matchAll(/type:'([a-z]+)'/g)].map(m => m[1]))].sort(), ['move', 'ping']);
+  for (const forbidden of [/monetization/i, /studio/i, /skin/i, /entitlement/i, /token/i, /storage/i]) assert.ok(!forbidden.test(net), 'online-net.mjs must not touch ' + forbidden);
   for (const forbidden of [/monetization/i, /CreaseProduct/, /crease\.studio/, /toDataURL/, /skin/i, /entitlement/i, /token/i]) {
     assert.ok(!forbidden.test(page), 'online.html must not touch ' + forbidden);
     assert.ok(!forbidden.test(relay.replace(/\/\/.*$/gm, '')), 'the relay must not handle ' + forbidden);
   }
-  // the relay only ever reads `move` messages from a client and sends state, 'joined' and 'ready'
-  assert.ok(relay.includes("m.type==='move'"));
-  assert.deepEqual([...new Set([...relay.matchAll(/type:'([a-z]+)'/g)].map(m => m[1]))].sort(), ['joined', 'ready', 'state']);
+  // the relay only ever reads `move` and `ping` from a client and sends state, 'joined', 'ready' and 'pong'
+  assert.deepEqual([...new Set([...relay.matchAll(/m\.type==='([a-z]+)'/g)].map(m => m[1]))].sort(), ['move', 'ping']);
+  assert.deepEqual([...new Set([...relay.matchAll(/type:'([a-z]+)'/g)].map(m => m[1]))].sort(), ['joined', 'pong', 'ready', 'state']);
 });

@@ -31,6 +31,25 @@ alarm); a finished match closes about 5 seconds after the winner is decided; a
 match is capped at ten minutes. Only origins in `ALLOWED_ORIGINS` are served;
 everything else gets 403 before any socket is opened.
 
+## Playing over a slow connection
+
+The page's half is `assets/online-net.mjs` (phone page and headset share it); the
+server's half is `Room` in `worker.mjs`.
+
+- Clock sync: the page sends `{type:'ping',t}`; the server answers `{type:'pong',t,tick}`.
+  Every `state` carries its `tick`. The loop catches up when the timer runs slow.
+- Prediction: your paddle, and the puck on your half, are run ahead with
+  `physics.mjs` to the tick your move will arrive on.
+- Interpolation: the other paddle is drawn 3 ticks behind the newest update.
+- Lag compensation: a move carries the tick it was made on (`at`), plus up to 4
+  hand positions since the last one (`path`). A late one is put back on its tick and
+  the match replayed, at most `REWIND` ticks (150 ms), never past a goal. The
+  paddle speed limit holds inside the replay.
+- Watching: `/room/<CODE>?watch=1` on a room that already has two players joins as a
+  spectator (20 at most). Spectators can send only pings. Players see how many are
+  watching. Quick-match codes are never shown to anyone else.
+- Pages without any of this (no `at`) still play: their moves count on arrival.
+
 Abuse limits:
 
 - `MATCH_LIMIT` (Workers Rate Limiting, namespace 3003): 20 requests / 60 s per
@@ -39,8 +58,8 @@ Abuse limits:
 - Paddle speed: a `move` message only sets a target; each physics tick moves
   the paddle toward it by at most `MAX_SPEED` (4.2 table units/s, in
   `physics.mjs`), just over the official client's ceiling of 0.12 per 30 ms.
-- What a player can send: only `{type:'move',x,y}`. No paddle skin, Design Studio picture, name or Premium Pass status is sent to an opponent, and `tests/checkout.test.mjs` fails if the page or the relay starts handling them. If premium skins are ever shown to an opponent, the relay must verify the signed pass token (`backend/license/token.mjs`) first; see `docs/CHECKOUT.md`.
-- Tests: `node --test tests/online.test.mjs tests/online-security.test.mjs`.
+- What a player can send: only `{type:'move',x,y,at,path}` and `{type:'ping',t}`. No paddle skin, Design Studio picture, name or Premium Pass status is sent to an opponent, and `tests/checkout.test.mjs` fails if the page or the relay starts handling them. If premium skins are ever shown to an opponent, the relay must verify the signed pass token (`backend/license/token.mjs`) first; see `docs/CHECKOUT.md`.
+- Tests: `node --test tests/online.test.mjs tests/online-security.test.mjs tests/online-net.test.mjs`. The last one plays whole matches through the real `Room` with simulated delay (`SHOW=1` prints the hit counts).
 
 ## Deploy
 

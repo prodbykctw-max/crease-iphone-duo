@@ -33,6 +33,11 @@ root of `main`, so anything merged there is live within minutes.
   Verified on the live site in WebKit: two clients paired and played, one
   player's drag appeared on the other's screen, room codes and invite links
   worked, and only allow-listed origins are served.
+- **Online play on a slow connection.** Clock sync, prediction, interpolation,
+  lag compensation and spectators; how each works is in `backend/online/README.md`.
+  In Chromium with 150 ms of added round trip, a paddle was drawn moving 9 to 25 ms
+  after the touch; the server's own answer took 175 to 192 ms. Deploy the Worker
+  before the page: the old page works with the new Worker.
 - **SEO** — llms.txt, sitemap, robots, manifest, icons, OG tags, JSON-LD.
 - **Analytics** send anonymous match events to the `crease-metrics` Worker set in
   `analytics-config.js`. Nothing is sent when that endpoint is blank or not
